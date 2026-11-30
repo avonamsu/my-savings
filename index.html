@@ -5672,11 +5672,11 @@ function _buildChallengeBreakdown(id, cur) {
 
   const challengeTotal = activeChNames.reduce((s, k) => s + byChallenge[k], 0);
   const regularTotal = Math.max(0, regularDeposits - regularWithdrawals);
+  const total = challengeTotal + regularTotal; // общая сумма для расчёта процентов
 
   // Строки для каждого челленджа
   const challengeRows = challengeNames.map(name => {
     const amt = byChallenge[name];
-    const total = challengeTotal + regularTotal;
     const pct = total > 0 ? Math.round(amt / total * 100) : 0;
     const label = name === '(завершение)' ? 'Завершение челленджа' : `🎯 ${name}`;
     return `
@@ -5695,12 +5695,12 @@ function _buildChallengeBreakdown(id, cur) {
       <div style="font-size:13px;color:var(--text-dim);">💳 Обычные пополнения</div>
       <div style="text-align:right;flex-shrink:0;margin-left:8px;">
         <span style="font-size:13px;font-weight:600;">${fmt(Math.round(regularTotal))} ${sym}</span>
-        <span style="font-size:11px;color:var(--text-dim);margin-left:4px;">${depositTotal > 0 ? Math.round(regularTotal/depositTotal*100) : 0}%</span>
+        <span style="font-size:11px;color:var(--text-dim);margin-left:4px;">${total > 0 ? Math.round(regularTotal/total*100) : 0}%</span>
       </div>
     </div>` : '';
 
   // Прогресс-бар: доля челленджей в пополнениях
-  const chPct = depositTotal > 0 ? Math.min(99, Math.max(1, Math.round(challengeTotal / depositTotal * 100))) : 0;
+  const chPct = total > 0 ? Math.min(99, Math.max(1, Math.round(challengeTotal / total * 100))) : 0;
 
   return `
     <div style="padding:12px 20px;border-bottom:1px solid rgba(255,255,255,0.06);">
