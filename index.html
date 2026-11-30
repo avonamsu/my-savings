@@ -5538,48 +5538,81 @@ function _buildHistorySheetContent(savingId, rows) {
 // ── ACCOUNT DETAIL SHEET ──────────────────────────────────
 // Строит блок «Состав пополнений» для шторки счёта/вклада.
 // Показывается только если есть транзакции из челленджей.
+// Разбивает по каждому челленджу отдельно + строка «обычные пополнения».
 function _buildChallengeBreakdown(id, cur) {
   const cached = _txCache[id];
   if (!cached || !cached.txs.length) return '';
 
   const txs = cached.txs;
-
-  // Сумма пополнений из челленджей (note содержит «из челленджа» или «Завершение челленджа»)
-  const challengeTotal = txs
-    .filter(t => (t.type === 'deposit' || t.type === 'init') &&
-                 t.note && (t.note.includes('из челленджа') || t.note === 'Завершение челленджа'))
-    .reduce((s, t) => s + Number(t.amount), 0);
-
-  if (challengeTotal <= 0) return ''; // нет вкладов из челленджей — не показываем блок
-
-  // Все пополнения (без процентов и снятий)
-  const depositTotal = txs
-    .filter(t => t.type === 'deposit' || t.type === 'init')
-    .reduce((s, t) => s + Number(t.amount), 0);
-
-  const regularTotal = Math.max(0, depositTotal - challengeTotal);
-  // Доля челленджей в пополнениях, 1–99% чтобы полоска была видна
-  const pct = depositTotal > 0 ? Math.min(99, Math.max(1, Math.round(challengeTotal / depositTotal * 100))) : 0;
   const sym = currSym(cur);
+
+  // Извлекаем имя челленджа из note, возвращает null если не из челленджа
+  function getChallengeNameFromNote(note) {
+    if (!note) return null;
+    // «Пополнение из челленджа «Имя»»
+    const m = note.match(/из челленджа\s*[«"']?([^»"']+)[»"']?/);
+    if (m) return m[1].trim();
+    // «Завершение челленджа» — без имени, группируем как специальный ключ
+    if (note === 'Завершение челленджа') return '(завершение)';
+    return null;
+  }
+
+  // Группируем суммы по имени челленджа
+  const byChallenge = {}; // { name: totalAmount }
+  let depositTotal = 0;
+
+  txs.forEach(t => {
+    if (t.type !== 'deposit' && t.type !== 'init') return;
+    const amt = Number(t.amount);
+    depositTotal += amt;
+    const chName = getChallengeNameFromNote(t.note);
+    if (chName) {
+      byChallenge[chName] = (byChallenge[chName] || 0) + amt;
+    }
+  });
+
+  const challengeNames = Object.keys(byChallenge);
+  if (!challengeNames.length) return ''; // нет транзакций из челленджей
+
+  const challengeTotal = challengeNames.reduce((s, k) => s + byChallenge[k], 0);
+  const regularTotal = Math.max(0, depositTotal - challengeTotal);
+
+  // Строки для каждого челленджа
+  const challengeRows = challengeNames.map(name => {
+    const amt = byChallenge[name];
+    const pct = depositTotal > 0 ? Math.round(amt / depositTotal * 100) : 0;
+    const label = name === '(завершение)' ? 'Завершение челленджа' : `🎯 ${name}`;
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,0.05);">
+        <div style="font-size:13px;color:var(--accent);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</div>
+        <div style="text-align:right;flex-shrink:0;margin-left:8px;">
+          <span style="font-size:13px;font-weight:600;color:var(--accent);">${fmt(Math.round(amt))} ${sym}</span>
+          <span style="font-size:11px;color:var(--text-dim);margin-left:4px;">${pct}%</span>
+        </div>
+      </div>`;
+  }).join('');
+
+  // Строка «обычные пополнения» — только если они есть
+  const regularRow = regularTotal > 0 ? `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,0.05);">
+      <div style="font-size:13px;color:var(--text-dim);">💳 Обычные пополнения</div>
+      <div style="text-align:right;flex-shrink:0;margin-left:8px;">
+        <span style="font-size:13px;font-weight:600;">${fmt(Math.round(regularTotal))} ${sym}</span>
+        <span style="font-size:11px;color:var(--text-dim);margin-left:4px;">${depositTotal > 0 ? Math.round(regularTotal/depositTotal*100) : 0}%</span>
+      </div>
+    </div>` : '';
+
+  // Прогресс-бар: доля челленджей в пополнениях
+  const chPct = depositTotal > 0 ? Math.min(99, Math.max(1, Math.round(challengeTotal / depositTotal * 100))) : 0;
 
   return `
     <div style="padding:12px 20px;border-bottom:1px solid rgba(255,255,255,0.06);">
       <div style="font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);margin-bottom:8px;text-transform:uppercase;">Состав пополнений</div>
-      <!-- Прогресс-бар: серый = обычные, accent = из челленджей -->
       <div style="display:flex;border-radius:6px;overflow:hidden;height:6px;margin-bottom:10px;gap:2px;">
-        <div style="width:${100-pct}%;background:rgba(255,255,255,0.1);border-radius:4px;min-width:4px;"></div>
-        <div style="width:${pct}%;background:var(--accent);border-radius:4px;min-width:4px;opacity:0.85;"></div>
+        <div style="width:${100-chPct}%;background:rgba(255,255,255,0.1);border-radius:4px;min-width:${regularTotal>0?4:0}px;"></div>
+        <div style="width:${chPct}%;background:var(--accent);border-radius:4px;min-width:4px;opacity:0.85;"></div>
       </div>
-      <div style="display:flex;justify-content:space-between;gap:12px;">
-        <div>
-          <div style="font-size:11px;color:var(--text-dim);margin-bottom:1px;">💳 Обычные</div>
-          <div style="font-size:14px;font-weight:600;">${fmt(Math.round(regularTotal))} ${sym}</div>
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:11px;color:var(--accent);margin-bottom:1px;">🎯 Из челленджей ${pct}%</div>
-          <div style="font-size:14px;font-weight:600;color:var(--accent);">${fmt(Math.round(challengeTotal))} ${sym}</div>
-        </div>
-      </div>
+      ${regularRow}${challengeRows}
     </div>`;
 }
 
