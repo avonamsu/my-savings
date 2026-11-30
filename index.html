@@ -5676,7 +5676,8 @@ function _buildChallengeBreakdown(id, cur) {
   // Строки для каждого челленджа
   const challengeRows = challengeNames.map(name => {
     const amt = byChallenge[name];
-    const pct = depositTotal > 0 ? Math.round(amt / depositTotal * 100) : 0;
+    const total = challengeTotal + regularTotal;
+    const pct = total > 0 ? Math.round(amt / total * 100) : 0;
     const label = name === '(завершение)' ? 'Завершение челленджа' : `🎯 ${name}`;
     return `
       <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,0.05);">
