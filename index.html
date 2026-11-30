@@ -8888,7 +8888,6 @@ async function sheetToggleChCell(chId, cellIdx) {
   const totalGoal = validCells.reduce((s,c)=>s+c.amt,0);
   const doneCnt = validCells.filter(c=>c.done).length;
   const pct = totalGoal ? Math.round(totalDone/totalGoal*100) : 0;
-  const color = ch.color||'#2ECC71';
   const doneEl = document.getElementById('ch-sheet-done-'+chId);
   const cellsEl = document.getElementById('ch-sheet-cells-'+chId);
   const pctEl = document.getElementById('ch-sheet-pct-'+chId);
