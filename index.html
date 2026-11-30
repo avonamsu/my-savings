@@ -3277,12 +3277,14 @@ function renderNavNotch() {
 }
 
 function renderHome() {
-  const totalRubVal = state.savings.reduce((s,x)=>s+(x.excluded?0:getSavingCurrentAmountRub(x)),0);
+  // Exclude closed deposits (earlyClosed) — same as renderSavings
+  const activeSavings = state.savings.filter(x => !x.earlyClosed);
+  const totalRubVal = activeSavings.reduce((s,x)=>s+(x.excluded?0:getSavingCurrentAmountRub(x)),0);
   const totalInc = calcTotalIncome();
   const goalsPct = calcGoalsCoverage().pct;
 
   document.getElementById('home-total').innerHTML = `${fmt(totalRubVal)} <span>₽</span>`;
-  const n = state.savings.length;
+  const n = activeSavings.length;
   document.getElementById('home-sub').textContent = n ? `${n} ${plural(n,'счёт','счёта','счетов')}` : 'Нет счетов — добавь первый';
   document.getElementById('dash-income').textContent = fmt(totalInc)+' ₽';
 
