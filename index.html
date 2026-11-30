@@ -5099,6 +5099,73 @@ function dwSelectSource(chName) {
   }
 }
 
+// Показывает вопрос: уменьшить прогресс челленджа при снятии с него средств
+function _askReduceChallengeProgress(chName, amount, currency) {
+  // Ищем челлендж по имени (name или linkedName)
+  const ch = (state.challenges||[]).find(c => c.name === chName);
+  if (!ch) return;
+
+  // Собираем закрытые ячейки в порядке от последней к первой (для отмены с конца)
+  const doneCells = ch.cells
+    .map((c, i) => ({...c, i}))
+    .filter(c => c.done)
+    .sort((a, b) => (b.doneAt||'') > (a.doneAt||'') ? 1 : -1); // от новейшей к старейшей
+
+  if (!doneCells.length) return; // нет закрытых ячеек — нечего уменьшать
+
+  // Считаем сколько ячеек покроет сумму снятия
+  let rem = amount;
+  const toUndo = [];
+  for (const c of doneCells) {
+    if (rem <= 0) break;
+    toUndo.push(c);
+    rem -= c.amt;
+  }
+
+  const sym = currSym(currency);
+  const totalUndo = toUndo.reduce((s, c) => s + c.amt, 0);
+  const ovl = document.createElement('div');
+  ovl.id = 'reduce-ch-overlay';
+  ovl.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.5);display:flex;align-items:flex-end;justify-content:center;padding:16px;';
+  ovl.innerHTML = `
+    <div style="background:var(--card);border-radius:20px;padding:24px 20px;width:100%;max-width:420px;box-shadow:0 8px 40px rgba(0,0,0,.4);">
+      <div style="font-size:17px;font-weight:700;margin-bottom:8px;">Уменьшить прогресс?</div>
+      <div style="font-size:14px;color:var(--text-dim);margin-bottom:20px;line-height:1.5;">
+        Снято <strong>${fmt(amount)} ${sym}</strong> из челленджа «${chName}».<br>
+        Это соответствует <strong>${toUndo.length} ячейк${toUndo.length===1?'е':toUndo.length<5?'ам':'ам'}</strong> на ${fmt(totalUndo)} ${sym}.<br>
+        Снять отметку с них?
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <button onclick="document.getElementById('reduce-ch-overlay')?.remove()"
+          style="padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:var(--text);font-size:15px;cursor:pointer;">
+          Оставить как есть
+        </button>
+        <button onclick="_doReduceChallengeProgress('${ch.id}',${JSON.stringify(toUndo.map(c=>c.i))})"
+          style="padding:14px;border-radius:12px;border:none;background:var(--danger);color:#fff;font-size:15px;font-weight:600;cursor:pointer;">
+          Снять отметку
+        </button>
+      </div>
+    </div>`;
+  document.body.appendChild(ovl);
+  ovl.addEventListener('click', e => { if (e.target === ovl) ovl.remove(); });
+}
+
+// Снимает отметку done с указанных ячеек челленджа и сохраняет
+async function _doReduceChallengeProgress(chId, cellIndices) {
+  document.getElementById('reduce-ch-overlay')?.remove();
+  const ch = (state.challenges||[]).find(c => c.id === chId);
+  if (!ch) return;
+  cellIndices.forEach(i => {
+    if (ch.cells[i]) {
+      ch.cells[i].done = false;
+      delete ch.cells[i].doneAt;
+    }
+  });
+  save();
+  await sbSaveState();
+  renderSavings();
+}
+
 async function confirmDepositWithdraw(savingId, type) {
   const s = state.savings.find(x => x.id === savingId);
   if (!s) return;
@@ -5112,9 +5179,13 @@ async function confirmDepositWithdraw(savingId, type) {
   }
   // Формируем note для снятия: если выбран источник-челлендж — пишем его в заметку
   let note;
+  let withdrawalChallengeName = null;
   if (type === 'withdrawal') {
     const src = document.getElementById('dw-source')?.value || '';
-    if (src) note = `Снятие из челленджа «${src}»`;
+    if (src) {
+      note = `Снятие из челленджа «${src}»`;
+      withdrawalChallengeName = src;
+    }
   }
   // Update s.amount to keep local balance in sync
   const signed = type === 'deposit' ? amount : -amount;
@@ -5134,6 +5205,10 @@ async function confirmDepositWithdraw(savingId, type) {
   }
   document.getElementById('dw-overlay')?.remove();
   renderSavings();
+  // Если снятие из челленджа — спросить уменьшить ли его прогресс
+  if (withdrawalChallengeName) {
+    _askReduceChallengeProgress(withdrawalChallengeName, amount, s.currency || 'RUB');
+  }
 }
 
 // ── TRANSFER BETWEEN ACCOUNTS ────────────────────────────
