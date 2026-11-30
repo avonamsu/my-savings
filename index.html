@@ -8825,15 +8825,15 @@ function openChallengeSheet(id) {
         <div style="padding:16px 0 12px;border-bottom:1px solid rgba(255,255,255,0.06);">
           <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px;">
             <div>
-              <div style="font-size:28px;font-weight:700;color:${color};">${fmtInt(totalDone)} ₽</div>
-              <div style="font-size:13px;color:var(--text-dim);margin-top:2px;">из ${fmtInt(totalGoal)} ₽ · ${doneCnt}/${validCells.length} ячеек</div>
+              <div id="ch-sheet-done-${id}" style="font-size:28px;font-weight:700;color:${color};">${fmtInt(totalDone)} ₽</div>
+              <div id="ch-sheet-cells-${id}" style="font-size:13px;color:var(--text-dim);margin-top:2px;">из ${fmtInt(totalGoal)} ₽ · ${doneCnt}/${validCells.length} ячеек</div>
             </div>
             <div>
-              <div style="font-size:24px;font-weight:700;color:${pct>=100?color:'var(--text-dim)'};">${pct}%</div>
+              <div id="ch-sheet-pct-${id}" style="font-size:24px;font-weight:700;color:${pct>=100?color:'var(--text-dim)'};">${pct}%</div>
               <div style="font-size:11px;color:var(--text-dim);text-align:right;">${daysLeft>0?daysLeft+' дн.':'срок истёк'}</div>
             </div>
           </div>
-          <div class="progress-bar-bg" style="height:8px;"><div class="progress-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,${color},${color}99);height:100%;"></div></div>
+          <div class="progress-bar-bg" style="height:8px;"><div id="ch-sheet-bar-${id}" class="progress-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,${color},${color}99);height:100%;"></div></div>
           ${!done && daysNeeded!==null ? `<div style="font-size:12px;color:var(--text-dim);margin-top:8px;"><span style="color:${onTrack?'var(--accent)':'var(--warn)'};display:inline-flex;align-items:center;gap:3px;">${onTrack?'<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="none"/><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0 -18 0"/><path d="m7 12 3.5 3.5L17 9"/></g></svg> Успеваешь':'⚠ Нужно ускориться'}</span></div>` : ''}
           ${done ? `<div style="margin-top:10px;text-align:center;font-size:15px;font-weight:700;color:${color};">🎉 Цель достигнута!</div>` : ''}
         </div>
@@ -8881,12 +8881,22 @@ async function sheetToggleChCell(chId, cellIdx) {
       `<div class="ch-cell ${c.done?'done':''}" onclick="sheetToggleChCell('${chId}',${i})" style="${c.done?`background:${color};border-color:${color};`:''}font-size:11px;">${fmtInt(c.amt)}</div>`
     ).join('');
   }
-  // Update progress in sheet
+  // Update progress display in the sheet header
   const cells = ch.cells||[];
   const validCells = cells.filter(c=>c.amt>0);
   const totalDone = validCells.filter(c=>c.done).reduce((s,c)=>s+c.amt,0);
   const totalGoal = validCells.reduce((s,c)=>s+c.amt,0);
+  const doneCnt = validCells.filter(c=>c.done).length;
   const pct = totalGoal ? Math.round(totalDone/totalGoal*100) : 0;
+  const color = ch.color||'#2ECC71';
+  const doneEl = document.getElementById('ch-sheet-done-'+chId);
+  const cellsEl = document.getElementById('ch-sheet-cells-'+chId);
+  const pctEl = document.getElementById('ch-sheet-pct-'+chId);
+  const barEl = document.getElementById('ch-sheet-bar-'+chId);
+  if (doneEl) doneEl.textContent = fmtInt(totalDone)+' ₽';
+  if (cellsEl) cellsEl.textContent = 'из '+fmtInt(totalGoal)+' ₽ · '+doneCnt+'/'+validCells.length+' ячеек';
+  if (pctEl) { pctEl.textContent = pct+'%'; pctEl.style.color = pct>=100?color:'var(--text-dim)'; }
+  if (barEl) barEl.style.width = pct+'%';
   renderChallengesPage();
 }
 
