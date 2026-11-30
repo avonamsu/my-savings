@@ -5003,6 +5003,47 @@ function openDepositWithdrawModal(savingId, type) {
   const isDeposit = type === 'deposit';
   const title = isDeposit ? 'Пополнение' : 'Снятие';
   const accentColor = isDeposit ? 'var(--accent)' : 'var(--danger)';
+
+  // Для снятий: собираем список челленджей, которые пополняли этот счёт
+  let sourcePicker = '';
+  if (!isDeposit) {
+    const txs = _txCache[savingId]?.txs || [];
+    // Извлекаем уникальные имена челленджей из истории пополнений
+    const chNames = [...new Set(
+      txs
+        .filter(t => (t.type === 'deposit' || t.type === 'init') && t.note &&
+                     (t.note.includes('из челленджа') || t.note === 'Завершение челленджа'))
+        .map(t => {
+          const m = t.note.match(/из челленджа\s*[«"']?([^»"']+)[»"']?/);
+          return m ? m[1].trim() : '(завершение)';
+        })
+    )];
+
+    if (chNames.length > 0) {
+      // Строим кнопки-варианты: «обычные» выбран по умолчанию
+      const btnStyle = (sel) =>
+        `padding:8px 10px;border-radius:8px;font-size:13px;cursor:pointer;text-align:left;` +
+        (sel
+          ? `background:rgba(255,80,80,0.15);border:1px solid rgba(255,80,80,0.5);color:var(--danger);font-weight:600;`
+          : `background:var(--surface2);border:1px solid rgba(255,255,255,0.08);color:var(--text-dim);`);
+
+      const chBtns = chNames.map(n =>
+        `<button id="dw-src-ch-${n.replace(/\s/g,'_')}" onclick="dwSelectSource('${n.replace(/'/g,'\\\'')}')"
+          style="${btnStyle(false)}">🎯 ${n === '(завершение)' ? 'Завершение челленджа' : n}</button>`
+      ).join('');
+
+      sourcePicker = `
+        <div style="margin-bottom:16px;">
+          <div style="font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);margin-bottom:8px;">ОТКУДА СНИМАЕМ</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button id="dw-src-regular" onclick="dwSelectSource(null)"
+              style="${btnStyle(true)}">💳 Обычные средства</button>
+            ${chBtns}
+          </div>
+        </div>`;
+    }
+  }
+
   const overlay = document.createElement('div');
   overlay.id = 'dw-overlay';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:700;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;';
@@ -5023,6 +5064,8 @@ function openDepositWithdrawModal(savingId, type) {
         <input type="date" id="dw-date" value="${new Date().toISOString().slice(0,10)}"
           style="width:100%;background:var(--surface2);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:11px 12px;color:var(--text);font-size:15px;box-sizing:border-box;">
       </div>
+      ${sourcePicker}
+      <input type="hidden" id="dw-source" value="">
       <div style="display:flex;gap:8px;">
         <button onclick="document.getElementById('dw-overlay').remove()" style="flex:1;padding:12px;background:var(--surface2);border:none;border-radius:10px;color:var(--text);font-size:14px;cursor:pointer;">Отмена</button>
         <button onclick="confirmDepositWithdraw('${savingId}','${type}')" style="flex:2;padding:12px;background:${accentColor};border:none;border-radius:10px;color:${isDeposit?'var(--bg)':'#fff'};font-size:14px;font-weight:700;cursor:pointer;">${title}</button>
@@ -5031,6 +5074,28 @@ function openDepositWithdrawModal(savingId, type) {
   overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
   document.body.appendChild(overlay);
   setTimeout(() => document.getElementById('dw-amount')?.focus(), 100);
+}
+
+// Переключает выбранный источник снятия в модалке.
+// chName = null → «Обычные средства», иначе имя челленджа
+function dwSelectSource(chName) {
+  document.getElementById('dw-source').value = chName || '';
+  // Сбрасываем стиль всех кнопок источника
+  document.querySelectorAll('[id^="dw-src-"]').forEach(btn => {
+    btn.style.background = 'var(--surface2)';
+    btn.style.border = '1px solid rgba(255,255,255,0.08)';
+    btn.style.color = 'var(--text-dim)';
+    btn.style.fontWeight = '';
+  });
+  // Подсвечиваем выбранную
+  const selId = chName ? 'dw-src-ch-' + chName.replace(/\s/g,'_') : 'dw-src-regular';
+  const selBtn = document.getElementById(selId);
+  if (selBtn) {
+    selBtn.style.background = 'rgba(255,80,80,0.15)';
+    selBtn.style.border = '1px solid rgba(255,80,80,0.5)';
+    selBtn.style.color = 'var(--danger)';
+    selBtn.style.fontWeight = '600';
+  }
 }
 
 async function confirmDepositWithdraw(savingId, type) {
@@ -5044,11 +5109,17 @@ async function confirmDepositWithdraw(savingId, type) {
     const balance = getSavingCurrentAmountLocal(s);
     if (amount > balance) { alert(`Недостаточно средств. Баланс: ${fmt(balance)} ${s.currency||'₽'}`); return; }
   }
+  // Формируем note для снятия: если выбран источник-челлендж — пишем его в заметку
+  let note;
+  if (type === 'withdrawal') {
+    const src = document.getElementById('dw-source')?.value || '';
+    if (src) note = `Снятие из челленджа «${src}»`;
+  }
   // Update s.amount to keep local balance in sync
   const signed = type === 'deposit' ? amount : -amount;
   s.amount = Math.max(0, (parseFloat(s.amount)||0) + signed);
   save();
-  await sbLogTransaction(savingId, type, amount, { date });
+  await sbLogTransaction(savingId, type, amount, { date, note });
   // For savings accounts: invalidate interest txs from next day so they get recalculated with new balance
   if (_sbUser && s.isSavingsAccount) {
     const nextDay = new Date(date + 'T12:00:00');
@@ -5557,25 +5628,50 @@ function _buildChallengeBreakdown(id, cur) {
     return null;
   }
 
-  // Группируем суммы по имени челленджа
-  const byChallenge = {}; // { name: totalAmount }
-  let depositTotal = 0;
+  // Собираем суммы по источникам:
+  // chDeposits[name] — сумма пополнений из этого челленджа
+  // chWithdrawals[name] — сумма целевых снятий «из этого челленджа»
+  // regularDeposits / regularWithdrawals — обычные операции
+  const chDeposits = {};
+  const chWithdrawals = {};
+  let regularDeposits = 0;
+  let regularWithdrawals = 0;
 
   txs.forEach(t => {
-    if (t.type !== 'deposit' && t.type !== 'init') return;
     const amt = Number(t.amount);
-    depositTotal += amt;
-    const chName = getChallengeNameFromNote(t.note);
-    if (chName) {
-      byChallenge[chName] = (byChallenge[chName] || 0) + amt;
+    if (t.type === 'deposit' || t.type === 'init') {
+      const chName = getChallengeNameFromNote(t.note);
+      if (chName) {
+        chDeposits[chName] = (chDeposits[chName] || 0) + amt;
+      } else {
+        regularDeposits += amt;
+      }
+    } else if (t.type === 'withdrawal') {
+      // Снятие «из челленджа» — вычитаем из доли конкретного челленджа
+      const m = t.note && t.note.match(/Снятие из челленджа\s*[«"']?([^»"']+)[»"']?/);
+      if (m) {
+        const chName = m[1].trim();
+        chWithdrawals[chName] = (chWithdrawals[chName] || 0) + amt;
+      } else {
+        regularWithdrawals += amt;
+      }
     }
   });
 
-  const challengeNames = Object.keys(byChallenge);
-  if (!challengeNames.length) return ''; // нет транзакций из челленджей
+  const challengeNames = Object.keys(chDeposits);
+  if (!challengeNames.length) return ''; // нет пополнений из челленджей
 
-  const challengeTotal = challengeNames.reduce((s, k) => s + byChallenge[k], 0);
-  const regularTotal = Math.max(0, depositTotal - challengeTotal);
+  // Чистый остаток по каждому челленджу (пополнения − целевые снятия), мин. 0
+  const byChallenge = {};
+  challengeNames.forEach(n => {
+    byChallenge[n] = Math.max(0, (chDeposits[n] || 0) - (chWithdrawals[n] || 0));
+  });
+
+  const activeChNames = challengeNames.filter(k => byChallenge[k] > 0);
+  if (!activeChNames.length) return '';
+
+  const challengeTotal = activeChNames.reduce((s, k) => s + byChallenge[k], 0);
+  const regularTotal = Math.max(0, regularDeposits - regularWithdrawals);
 
   // Строки для каждого челленджа
   const challengeRows = challengeNames.map(name => {
