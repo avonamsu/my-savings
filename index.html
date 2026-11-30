@@ -5012,11 +5012,12 @@ function openDepositWithdrawModal(savingId, type) {
     const chNames = [...new Set(
       txs
         .filter(t => (t.type === 'deposit' || t.type === 'init') && t.note &&
-                     (t.note.includes('из челленджа') || t.note === 'Завершение челленджа'))
+                     t.note.includes('из челленджа')) // «Завершение челленджа» без имени не показываем
         .map(t => {
           const m = t.note.match(/из челленджа\s*[«"']?([^»"']+)[»"']?/);
-          return m ? m[1].trim() : '(завершение)';
+          return m ? m[1].trim() : null;
         })
+        .filter(Boolean)
     )];
 
     if (chNames.length > 0) {
