@@ -3560,7 +3560,7 @@ function renderHomeChartWidget() {
     const hist = Object.assign({}, state._history || {});
     // Also ensure current month is included
     const ym = new Date().toISOString().slice(0,7);
-    const currentTotal = Math.round(state.savings.reduce((s,x)=>s+(x.excluded?0:getSavingCurrentAmountRub(x)),0));
+    const currentTotal = Math.round(state.savings.filter(x=>!x.earlyClosed).reduce((s,x)=>s+(x.excluded?0:getSavingCurrentAmountRub(x)),0));
     if (currentTotal > 0) hist[ym] = currentTotal;
     const allEntries = Object.entries(hist).sort(([a],[b])=>a.localeCompare(b));
     if (allEntries.length >= 2) {
@@ -6153,7 +6153,7 @@ async function openHistorySheet(id) {
 function renderIncome() {
   const total = calcTotalIncome();
   const totalYearly = total * 12;
-  const totalSavings = state.savings.reduce((s,x) => s+(x.excluded?0:getSavingCurrentAmountRub(x)), 0);
+  const totalSavings = state.savings.filter(x=>!x.earlyClosed).reduce((s,x) => s+(x.excluded?0:getSavingCurrentAmountRub(x)), 0);
   const inflPct = ROSSTAT_INFLATION[2024] || 9.52;
 
   document.getElementById('total-income-display').innerHTML = `${fmt(total)} <span>₽</span>`;
@@ -7822,7 +7822,7 @@ function drawIncomeChart() {
 function addHistoryPoint(){document.getElementById('history-modal').classList.add('open');document.getElementById('h-month').value=new Date().toISOString().slice(0,7);document.getElementById('h-amount').value='';}
 function closeHistoryModal(){document.getElementById('history-modal').classList.remove('open');}
 function saveHistoryPoint(){const ym=document.getElementById('h-month').value;const amt=Math.round(readAmountInput('h-amount'));if(!ym||isNaN(amt)||amt<0)return;if(!state._history)state._history={};state._history[ym]=amt;save();sbUpsertSnapshot('savings',ym,amt);closeHistoryModal();drawChart();}
-function recordSnapshot(){const ym=new Date().toISOString().slice(0,7);if(!state._history)state._history={};const amt=Math.round(state.savings.reduce((s,x)=>s+(x.excluded?0:getSavingCurrentAmountRub(x)),0));state._history[ym]=amt;save();sbUpsertSnapshot('savings',ym,amt);}
+function recordSnapshot(){const ym=new Date().toISOString().slice(0,7);if(!state._history)state._history={};const amt=Math.round(state.savings.filter(x=>!x.earlyClosed).reduce((s,x)=>s+(x.excluded?0:getSavingCurrentAmountRub(x)),0));state._history[ym]=amt;save();sbUpsertSnapshot('savings',ym,amt);}
 
 
 // ── PIGGY BANK ────────────────────────────────────────────
