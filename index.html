@@ -3186,7 +3186,8 @@ function calcSavingYearlyIncome(s) {
 
 // Total yearly income in RUB: savings use balance×rate; manual entries use amount×12.
 function calcTotalYearlyIncome() {
-  const autoIncome = (state.savings||[]).reduce((s,x) => s + calcSavingYearlyIncome(x), 0);
+  // Exclude earlyClosed — consistent with calcTotalIncome
+  const autoIncome = (state.savings||[]).filter(x=>!x.earlyClosed).reduce((s,x) => s + calcSavingYearlyIncome(x), 0);
   const manualIncome = (state.income||[])
     .filter(x => !x.savingRef || x.calcMode === 'fixed' || !state.savings.find(s=>s.id===x.savingRef))
     .filter(x => !x.incomeExcluded)
@@ -3222,7 +3223,8 @@ function calcGoalsCoverage() {
 // Manual entries are those with no savingRef, a ref to a deleted saving, or calcMode='fixed'.
 // Excluded items (incomeExcluded) are skipped.
 function calcTotalIncome() {
-  const autoIncome = (state.savings||[]).reduce((s,x) => s + calcSavingMonthlyIncome(x), 0);
+  // Exclude earlyClosed — they don't appear in the income list and must not count toward the total
+  const autoIncome = (state.savings||[]).filter(x=>!x.earlyClosed).reduce((s,x) => s + calcSavingMonthlyIncome(x), 0);
   // Ручные — без savingRef, с несуществующим savingRef, или с fixed calcMode (ручная сумма)
   const manualIncome = (state.income||[])
     .filter(x => !x.savingRef || x.calcMode === 'fixed' || !state.savings.find(s=>s.id===x.savingRef))
