@@ -3087,7 +3087,9 @@ function calcDeposit(s) {
     // For compound: balance already includes earned interest (balance = grown after each segment)
     // For non-compound: balance is principal only, so we add earnedInterest separately
     const currentAmount = s.compound ? balance : balance + earnedInterest;
-    const monthlyIncome = s.compound ? currentAmount*(rate/12) : balance*rate/12;
+    // More accurate monthly income: use actual days in current month instead of /12
+    const _now2 = new Date(); const _dim = new Date(_now2.getFullYear(), _now2.getMonth()+1, 0).getDate();
+    const monthlyIncome = s.compound ? currentAmount*(rate*_dim/365) : balance*(rate*_dim/365);
     return {currentAmount, monthlyIncome, daysTotal, daysPassed, expired, earnedInterest};
   }
 
@@ -3098,7 +3100,9 @@ function calcDeposit(s) {
   const currentAmount=s.compound
     ? principal*Math.pow(1+rate/12,monthsPassed)
     : principal+principal*rate*(daysPassed/365);
-  const monthlyIncome=s.compound ? currentAmount*(rate/12) : principal*rate/12;
+  // More accurate monthly income: use actual days in current month instead of /12
+  const _now3 = new Date(); const _daysInMonth = new Date(_now3.getFullYear(), _now3.getMonth()+1, 0).getDate();
+  const monthlyIncome=s.compound ? currentAmount*(rate*_daysInMonth/365) : principal*(rate*_daysInMonth/365);
   const earnedInterest=currentAmount-principal;
   return {currentAmount,monthlyIncome,daysTotal,daysPassed,expired,earnedInterest};
 }
