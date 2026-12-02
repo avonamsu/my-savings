@@ -3172,6 +3172,28 @@ function calcSavingMonthlyIncome(s) {
   return 0;
 }
 
+// Yearly income from a single saving in RUB (balance × rate — the real annual interest).
+function calcSavingYearlyIncome(s) {
+  if (s.incomeExcluded) return 0;
+  if (s.isDeposit && s.rate && s.dateStart && s.dateEnd) {
+    const { balance: _b } = (() => { const d = calcDeposit(s); return { balance: d.currentAmount }; })();
+    return toRub(_b * Number(s.rate) / 100, s.currency||'RUB');
+  }
+  if (s.isSavingsAccount && s.rate)
+    return getSavingCurrentAmountRub(s) * Number(s.rate) / 100;
+  return 0;
+}
+
+// Total yearly income in RUB: savings use balance×rate; manual entries use amount×12.
+function calcTotalYearlyIncome() {
+  const autoIncome = (state.savings||[]).reduce((s,x) => s + calcSavingYearlyIncome(x), 0);
+  const manualIncome = (state.income||[])
+    .filter(x => !x.savingRef || x.calcMode === 'fixed' || !state.savings.find(s=>s.id===x.savingRef))
+    .filter(x => !x.incomeExcluded)
+    .reduce((s,x) => s + (Number(x.amount)||0) * 12, 0);
+  return autoIncome + manualIncome;
+}
+
 // Single source of truth for goals coverage — used by both home screen and goals page.
 // Subscriptions are evaluated first, then regular goals (order matters: budget is sequential).
 // If income only partially covers a goal, remaining budget is exhausted and
@@ -4614,7 +4636,7 @@ function toggleIncomeBreakdown() {}
 function openIncomeBreakdownSheet() {
   document.getElementById('income-breakdown-sheet')?.remove();
   const total = calcTotalIncome();
-  const totalYearly = total * 12;
+  const totalYearly = calcTotalYearlyIncome();
   const autoItems = (state.savings||[]).filter(s => (s.isDeposit||s.isSavingsAccount) && (calcSavingMonthlyIncome(s) > 0 || s.incomeExcluded || s.excluded));
   const manualItems = (state.income||[]).filter(x => !x.savingRef || x.calcMode === 'fixed' || !state.savings.find(s=>s.id===x.savingRef));
   const groups = {};
@@ -6154,7 +6176,7 @@ async function openHistorySheet(id) {
 
 function renderIncome() {
   const total = calcTotalIncome();
-  const totalYearly = total * 12;
+  const totalYearly = calcTotalYearlyIncome();
   const totalSavings = state.savings.filter(x=>!x.earlyClosed).reduce((s,x) => s+(x.excluded?0:getSavingCurrentAmountRub(x)), 0);
   const inflPct = ROSSTAT_INFLATION[2024] || 9.52;
 
